@@ -31,4 +31,4 @@ powermetrics needs root. Until sudo can run it without a password, the panel sho
 
 To remove it: `sudo rm /etc/sudoers.d/thermal-watch`.
 
-Throttled stretches are shaded red behind the frequency and power charts. Hovering any time chart shows every chart's values at that moment, and core load for that sample; hovering a core bar shows its frequency.
+The thermal pressure strip and the shading behind the frequency and power charts show each throttled stretch by level: yellow for Moderate, orange for Heavy, red for Trapping and Sleeping. Hovering any time chart shows every chart's values at that moment, and core load for that sample; hovering a core bar shows its frequency.

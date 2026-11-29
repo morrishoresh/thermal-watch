@@ -25,14 +25,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         monitor.stop()
     }
 
-    /// Template thermometer at nominal pressure; red while throttled.
+    /// Template thermometer at nominal pressure; in the thermal pressure color while throttled.
     private func showPressure(_ pressure: ThermalPressure) {
         guard let button = statusItem?.button else { return }
         let size = NSImage.SymbolConfiguration(pointSize: 15, weight: .medium)
         let image: NSImage?
         if pressure.isThrottling {
             image = NSImage(systemSymbolName: "thermometer.high", accessibilityDescription: "CPU throttled by heat")?
-                .withSymbolConfiguration(size.applying(.init(paletteColors: [.systemRed])))
+                .withSymbolConfiguration(size.applying(.init(paletteColors: [NSColor(Palette.throttled(pressure))])))
             image?.isTemplate = false
         } else {
             image = NSImage(systemSymbolName: "thermometer.medium", accessibilityDescription: "CPU not throttled")?

@@ -58,7 +58,7 @@ private struct StatusHeader: View {
         HStack(spacing: 10) {
             Image(systemName: throttling ? "thermometer.high" : "checkmark.circle.fill")
                 .font(.system(size: 24, weight: .medium))
-                .foregroundStyle(throttling ? palette.critical : palette.good)
+                .foregroundStyle(throttling ? palette.pressure(monitor.pressure) : palette.good)
                 .frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {
                 Text(throttling ? "CPU throttled by heat" : "Not throttled")
@@ -572,7 +572,6 @@ struct Palette {
     private let pressureColors: [Color]
     private let washOpacity: Double
     let good = Color(hex: 0x0AAC23)
-    let critical = Color(hex: 0xDC3C3D)
 
     init(_ scheme: ColorScheme) {
         let dark = scheme == .dark
@@ -582,8 +581,16 @@ struct Palette {
             : [0x257DE0, 0xF47230, 0x00B894, 0xF2A600, 0xEE7FAC, 0x008A17, 0x6A4CE2]).map(Color.init(hex:))
         // Moderate, heavy, trapping: yellow, orange, red in both modes, so severity reads from the hue. Neighboring
         // levels stay distinguishable with full color vision and under color blindness. Sleeping shares the red.
-        pressureColors = [Color.primary.opacity(0.12)] + [0xF2C94C, 0xFD7E14, 0xE03131].map(Color.init(hex:))
+        pressureColors = [Color.primary.opacity(0.12)] + Self.throttledPressureHex.map(Color.init(hex:))
         washOpacity = dark ? 0.22 : 0.2
+    }
+
+    /// Moderate, heavy, trapping. Same in light and dark mode; also used for the menu-bar icon.
+    static let throttledPressureHex = [0xF2C94C, 0xFD7E14, 0xE03131]
+
+    /// The pressure color of a throttled level, for views outside SwiftUI's color scheme.
+    static func throttled(_ level: ThermalPressure) -> Color {
+        Color(hex: throttledPressureHex[min(max(level.rawValue - 1, 0), throttledPressureHex.count - 1)])
     }
 
     func series(_ index: Int) -> Color { seriesColors[min(index, seriesColors.count - 1)] }
