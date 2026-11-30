@@ -149,10 +149,16 @@ private struct Footer: View {
             }
             Toggle("Launch at Login", isOn: Binding(get: { launchAtLogin.wrappedValue }, set: setLaunchAtLogin))
                 .toggleStyle(.checkbox)
+            Button("Activity Monitor") { openActivityMonitor() }
             Button("Quit") { NSApp.terminate(nil) }
         }
         .controlSize(.small)
         .onAppear { launchAtLogin.wrappedValue = SMAppService.mainApp.status == .enabled }
+    }
+
+    private func openActivityMonitor() {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.ActivityMonitor") else { return }
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
     }
 
     private func setLaunchAtLogin(_ on: Bool) {
