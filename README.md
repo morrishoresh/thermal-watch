@@ -1,6 +1,6 @@
 # ThermalWatch
 
-Menu-bar app whose icon turns red while macOS throttles the CPU because of heat. Clicking the icon shows thermal pressure, CPU frequency, power and per-core load for the last 10 minutes.
+Menu-bar app whose icon turns red while macOS throttles the CPU because of heat. Clicking the icon shows thermal pressure, CPU frequency, power and per-core load for the last 10 minutes. The **Activity Monitor** button at the bottom of the panel opens Activity Monitor, to see which processes are using the CPU.
 
 ## Build / install
 
