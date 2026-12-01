@@ -25,12 +25,18 @@ struct MonitorView: View {
         let spans = monitor.pressureSpans(in: domain)
         let throttled = spans.filter { $0.level.isThrottling }
         let hovered = monitor.samples.nearest(to: hover.wrappedValue)
+        let hoveredTemperature = monitor.temperatures.nearest(to: hover.wrappedValue)
         VStack(alignment: .leading, spacing: 16) {
             StatusHeader(monitor: monitor, palette: palette)
             if monitor.status == .needsSetup {
                 SetupCard(monitor: monitor)
             }
             PressureStrip(spans: spans, domain: domain, hover: hover.projectedValue, palette: palette)
+            if let latest = monitor.temperatures.last {
+                TemperatureChart(samples: monitor.temperatures, shown: hoveredTemperature ?? latest,
+                                 time: hoveredTemperature?.date, domain: domain, throttled: throttled,
+                                 showsTimes: monitor.samples.isEmpty, hover: hover.projectedValue, palette: palette)
+            }
             if let latest = monitor.samples.last {
                 FrequencyChart(samples: monitor.samples, shown: hovered ?? latest, time: hovered?.date, domain: domain,
                                throttled: throttled, hover: hover.projectedValue, palette: palette)
@@ -237,6 +243,53 @@ private struct PressureStrip: View {
             .chartPlotStyle { $0.clipShape(RoundedRectangle(cornerRadius: 3)) }
             .trackHover($hover)
             .frame(height: 12)
+        }
+    }
+}
+
+private struct TemperatureChart: View {
+    let samples: [TemperatureSample]
+    /// The hovered sample, or the latest.
+    let shown: TemperatureSample
+    /// The hovered sample's time; nil when not hovering.
+    let time: Date?
+    let domain: ClosedRange<Date>
+    let throttled: [Monitor.PressureSpan]
+    /// Only while it is the last time chart, without the powermetrics charts below it.
+    let showsTimes: Bool
+    @Binding var hover: Date?
+    let palette: Palette
+
+    private static let names = ["Max", "Average"]
+
+    var body: some View {
+        let points = LinePoint.series(samples) { [("Max", $0.maxCelsius), ("Average", $0.averageCelsius)] }
+        let values = points.map(\.value)
+        let bottom = min(20, ((values.min() ?? 20) / 10).rounded(.down) * 10)
+        let top = max(60, ((values.max() ?? 0) / 10).rounded(.up) * 10)
+        VStack(alignment: .leading, spacing: 6) {
+            ChartHeader(title: "Die temperature", time: time)
+            HStack(spacing: 14) {
+                SeriesValue(color: palette.series(0), name: "Max", value: celsius(shown.maxCelsius))
+                SeriesValue(color: palette.series(1), name: "Average", value: celsius(shown.averageCelsius))
+            }
+            Chart {
+                ThrottleBands(spans: throttled, palette: palette)
+                ForEach(points) { point in
+                    LineMark(x: .value("Time", point.date), y: .value("°C", point.value),
+                             series: .value("Line", point.line))
+                        .foregroundStyle(by: .value("Sensor", point.series))
+                        .lineStyle(lineStyle)
+                }
+                if let time {
+                    HoverRule(date: time)
+                }
+            }
+            .chartForegroundStyleScale(domain: Self.names, range: Self.names.indices.map(palette.series))
+            .chartLegend(.hidden)
+            .timeAxes(domain: domain, bottom: bottom, top: top, showsTimes: showsTimes) { "\(Int($0.rounded()))°" }
+            .trackHover($hover)
+            .frame(height: showsTimes ? 104 : 90)
         }
     }
 }
@@ -483,7 +536,8 @@ private struct LinePoint: Identifiable {
     let line: String
     let value: Double
 
-    static func series(_ samples: [PowerSample], values: (PowerSample) -> [(String, Double?)]) -> [LinePoint] {
+    static func series<Sample: TimedSample>(_ samples: [Sample],
+                                            values: (Sample) -> [(String, Double?)]) -> [LinePoint] {
         var points: [LinePoint] = []
         var run = 0
         var previous: Date?
@@ -503,10 +557,10 @@ private struct LinePoint: Identifiable {
 
 private extension View {
     /// Time axis and value axis shared by the time charts: hairline grid, value labels of the same width.
-    func timeAxes(domain: ClosedRange<Date>, top: Double, showsTimes: Bool,
+    func timeAxes(domain: ClosedRange<Date>, bottom: Double = 0, top: Double, showsTimes: Bool,
                   label: @escaping (Double) -> String) -> some View {
         chartXScale(domain: domain)
-            .chartYScale(domain: 0...top)
+            .chartYScale(domain: bottom...top)
             .chartXAxis {
                 // A gridline every 2 minutes; every minute while the window is shorter than 5 minutes.
                 let minutes = domain.upperBound.timeIntervalSince(domain.lowerBound) > 300 ? 2 : 1
@@ -546,9 +600,9 @@ private extension View {
     }
 }
 
-private extension Array where Element == PowerSample {
+private extension Array where Element: TimedSample {
     /// The sample closest to `date`, if one is within three sample intervals of it.
-    func nearest(to date: Date?) -> PowerSample? {
+    func nearest(to date: Date?) -> Element? {
         guard let date,
               let sample = self.min(by: { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }),
               abs(sample.date.timeIntervalSince(date)) <= 3 * PowerMetrics.interval
@@ -559,6 +613,10 @@ private extension Array where Element == PowerSample {
 
 private func watts(_ value: Double?) -> String {
     value.map { String(format: "%.1f W", $0) } ?? "–"
+}
+
+private func celsius(_ value: Double) -> String {
+    String(format: "%.1f °C", value)
 }
 
 private func mhz(_ value: Double?) -> String {

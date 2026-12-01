@@ -1,7 +1,7 @@
 import Foundation
 
 /// One `powermetrics --samplers cpu_power` sample.
-struct PowerSample {
+struct PowerSample: TimedSample {
     struct Cluster {
         let name: String
         /// Average frequency of its cores while active, weighted by active time; nil when none ran.

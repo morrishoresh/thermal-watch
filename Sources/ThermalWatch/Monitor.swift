@@ -4,7 +4,13 @@ import os
 
 let log = Logger(subsystem: "com.morrishoresh.ThermalWatch", category: "app")
 
-/// Thermal pressure and the last 10 minutes of powermetrics samples, for the menu-bar icon and the panel.
+/// A sample on the charts' time axis.
+protocol TimedSample {
+    var date: Date { get }
+}
+
+/// Thermal pressure and the last 10 minutes of powermetrics and die temperature samples, for the menu-bar icon and
+/// the panel.
 @Observable
 final class Monitor {
     enum Status: Equatable {
@@ -36,6 +42,7 @@ final class Monitor {
     private(set) var throttledSince: Date?
     private(set) var lastThrottleEnd: Date?
     private(set) var samples: [PowerSample] = []
+    private(set) var temperatures: [TemperatureSample] = []
     private(set) var status = Status.starting
     private(set) var isInstallingRule = false
     private(set) var ruleError: String?
@@ -44,16 +51,19 @@ final class Monitor {
     @ObservationIgnored private var watcher: ThermalPressureWatcher?
     @ObservationIgnored private let powerMetrics = PowerMetrics()
     @ObservationIgnored private var ruleJustInstalled = false
+    @ObservationIgnored private var temperatureTimer: DispatchSourceTimer?
 
     func start() {
         let watcher = ThermalPressureWatcher { [weak self] level in self?.record(level) }
         self.watcher = watcher
         record(watcher.current)
         runPowerMetrics()
+        readTemperatures()
     }
 
     func stop() {
         powerMetrics.stop()
+        temperatureTimer?.cancel()
     }
 
     func record(_ level: ThermalPressure, at date: Date = Date()) {
@@ -77,6 +87,11 @@ final class Monitor {
             status = .running
             log.notice("powermetrics running")
         }
+        prune(before: sample.date.addingTimeInterval(-Self.window))
+    }
+
+    func add(_ sample: TemperatureSample) {
+        temperatures.append(sample)
         prune(before: sample.date.addingTimeInterval(-Self.window))
     }
 
@@ -124,6 +139,23 @@ final class Monitor {
             onExit: { [weak self] failure, samples in self?.powerMetricsStopped(failure, samples: samples) })
     }
 
+    /// Reads the die sensors on a background queue, at the powermetrics interval. Needs no root.
+    private func readTemperatures() {
+        guard let sensors = DieTemperature() else {
+            log.error("No die temperature sensors")
+            return
+        }
+        log.notice("Reading \(sensors.sensorCount) die temperature sensors")
+        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "temperature", qos: .utility))
+        timer.schedule(deadline: .now(), repeating: PowerMetrics.interval)
+        timer.setEventHandler { [weak self] in
+            guard let sample = sensors.read() else { return }
+            DispatchQueue.main.async { self?.add(sample) }
+        }
+        timer.resume()
+        temperatureTimer = timer
+    }
+
     private func powerMetricsStopped(_ failure: PowerMetrics.Failure, samples: Int) {
         switch failure {
         case .needsPassword:
@@ -153,6 +185,10 @@ final class Monitor {
         let old = samples.prefix { $0.date < cutoff }.count
         if old > 0 {
             samples.removeFirst(old)
+        }
+        let oldTemperatures = temperatures.prefix { $0.date < cutoff }.count
+        if oldTemperatures > 0 {
+            temperatures.removeFirst(oldTemperatures)
         }
     }
 }
