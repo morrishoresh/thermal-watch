@@ -20,7 +20,7 @@ echo "Built $APP"
 
 if [[ "${1:-}" == "--install" ]]; then
     pkill -x ThermalWatch || true
-    # The app closes its popover before quitting; wait for it so open launches the new copy instead of the old process.
+    # The app stops powermetrics before quitting; wait for it so open launches the new copy instead of the old process.
     for _ in {1..50}; do pgrep -x ThermalWatch >/dev/null || break; sleep 0.1; done
     rm -rf /Applications/ThermalWatch.app
     cp -R "$APP" /Applications/
