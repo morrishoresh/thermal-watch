@@ -50,17 +50,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         button.toolTip = "Thermal pressure: \(pressure.name)"
     }
 
-    /// The panel closes only when the status item is clicked again, so it can stay open while working in other apps.
+    /// The panel closes only when the status item is clicked again or Esc is pressed, so it can stay open while
+    /// working in other apps.
     @objc private func togglePanel() {
-        if let panel {
-            panel.orderOut(nil)
-            self.panel = nil
+        if panel != nil {
+            closePanel()
             return
         }
         guard let button = statusItem.button else { return }
         // Fresh content each time so the Launch at Login state is current.
-        let panel = TrayPanel(rootView: MonitorView(monitor: monitor), anchor: button)
+        let panel = TrayPanel(rootView: MonitorView(monitor: monitor), anchor: button) { [weak self] in
+            self?.closePanel()
+        }
         panel.show()
         self.panel = panel
+    }
+
+    private func closePanel() {
+        panel?.orderOut(nil)
+        panel = nil
     }
 }

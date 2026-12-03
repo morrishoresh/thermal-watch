@@ -7,9 +7,11 @@ import SwiftUI
 final class TrayPanel: NSPanel {
     private weak var anchor: NSStatusBarButton?
     private var resizeObserver: NSObjectProtocol?
+    private let onEscape: () -> Void
 
-    init<Content: View>(rootView: Content, anchor: NSStatusBarButton) {
+    init<Content: View>(rootView: Content, anchor: NSStatusBarButton, onEscape: @escaping () -> Void) {
         self.anchor = anchor
+        self.onEscape = onEscape
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isOpaque = false
         backgroundColor = .clear
@@ -36,10 +38,20 @@ final class TrayPanel: NSPanel {
 
     override var canBecomeKey: Bool { true }
 
+    /// Esc closes the panel while it is key. Being non-activating, it can be key without activating the app.
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, event.keyCode == 53 {
+            onEscape()
+            return
+        }
+        super.sendEvent(event)
+    }
+
     func show() {
         setContentSize(contentView?.fittingSize ?? .zero)
         reposition()
         orderFrontRegardless()
+        makeKey()
     }
 
     /// Centers the panel under the status item, kept on screen.
@@ -68,7 +80,7 @@ private struct GlassBackground: NSViewRepresentable {
         let view = NSVisualEffectView()
         view.material = .popover
         view.blendingMode = .behindWindow
-        // Panel is rarely key; keep the material from going flat when inactive.
+        // Panel loses key when another app is clicked; keep the material from going flat when inactive.
         view.state = .active
         return view
     }
